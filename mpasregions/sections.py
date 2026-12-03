@@ -7,6 +7,8 @@ import geojson
 import json
 from xgcm import Grid
 
+## 12/3/26 Use shapely to find transects
+
 # ***************************************************************************************
 
 # --------- HELPER FUNCTIONS --------------
@@ -853,8 +855,8 @@ def format_transect_data(ds,edges):
     
     # applying the nCells mask messes up the format of the normalVelocity datavariable that depends on nEdges
     # to fix this, preserve the normalVelocity dataset. Then add it back to the new dataset
-    nEdge_timeMonthly_avg_normalVelocity_ds = ds_transect_edges_raw.timeMonthly_avg_normalVelocity
-    ds_transect_edges['timeMonthly_avg_normalVelocity'] = nEdge_timeMonthly_avg_normalVelocity_ds
+    nEdge_normalVelocity_ds = ds_transect_edges_raw.normalVelocity
+    ds_transect_edges['normalVelocity'] = nEdge_normalVelocity_ds
     
     # make a datavariable that holds the order of the nEdges in the transect
     ds_transect_edges['transect_edgesOrdered'] = xr.DataArray(np.arange(0,edges.size),dims='nEdges')
@@ -864,7 +866,7 @@ def format_transect_data(ds,edges):
     
     return ds_transect_edges.nCells, ds_transect_edges
 
-def calculate_velo_into_mask(ds_transect_edges, global_ds, mask, edges, datavariable='timeMonthly_avg_normalVelocity'):
+def calculate_velo_into_mask(ds_transect_edges, global_ds, mask, edges, datavariable='normalVelocity'):
     """
     Calculate the normal velocity into the mask
     Positive --> into the mask
@@ -947,13 +949,13 @@ def calculate_transport_into_mask(ds_transect_edges):
     """
     # calculate the area of the edge-layerThickness plane that the normal velocity moves through
     # interpolate layer thickness onto nEdges
-    ds_transect_edges['timeMonthly_avg_layerThickness_Edge'] = ds_transect_edges.timeMonthly_avg_layerThickness.mean(dim='TWO')
+    ds_transect_edges['layerThickness_Edge'] = ds_transect_edges.layerThickness.mean(dim='TWO')
     
     # get the edge length for all edges in transect
     ds_transect_edges_dv = ds_transect_edges.dvEdge
     
     # calculate the cross-sectional area of the transect by multiplying the layer-thickness of the edge by the length of the edge
-    transect_area = ds_transect_edges.timeMonthly_avg_layerThickness_Edge * ds_transect_edges_dv
+    transect_area = ds_transect_edges.layerThickness_Edge * ds_transect_edges_dv
 
     transport = transect_area * ds_transect_edges.veloIntoMask / 10**6
     ds_transect_edges['transportIntoMask_Sv'] = transport
@@ -989,7 +991,7 @@ def transport_in_density_coords(ds_transect_edges, target_coords):
     # now that we have transport calculated using an average of the TWO cells sitting on nEdges,
     # we can do an ffill to replace all these nans with potentialDensity values of the last ocean cell above them
     # this allows us to do an intperolation followed by an xgcm transform to get transport by density class
-    ds_transect_edges['timeMonthly_avg_potentialDensity_Edge'] = ds_transect_edges.timeMonthly_avg_potentialDensity.ffill(dim='nVertLevels',
+    ds_transect_edges['potentialDensity_Edge'] = ds_transect_edges.potentialDensity.ffill(dim='nVertLevels',
                                                                                                                          limit=1
                                                                                                                          ).mean(dim='TWO')
 
@@ -998,7 +1000,7 @@ def transport_in_density_coords(ds_transect_edges, target_coords):
     grid = Grid(ds_transect_edges, coords={'Z':{'center':'nVertLevels','outer':'nVertLevelsP1'}},periodic=False,autoparse_metadata=False)
 
     # interpolate
-    ds_transect_edges['timeMonthly_avg_potentialDensity_EdgeP1'] = grid.interp(ds_transect_edges.timeMonthly_avg_potentialDensity_Edge,
+    ds_transect_edges['potentialDensity_EdgeP1'] = grid.interp(ds_transect_edges.potentialDensity_Edge,
                                                                                'Z',
                                                                                boundary='extend'
                                                                               )
@@ -1008,7 +1010,7 @@ def transport_in_density_coords(ds_transect_edges, target_coords):
                                                 'Z',
                                                 target_coords,
                                                 method='conservative',
-                                                target_data = ds_transect_edges.timeMonthly_avg_potentialDensity_EdgeP1)
+                                                target_data = ds_transect_edges.potentialDensity_EdgeP1)
     
     return ds_transect_edges, transport_transformed_cons
 
