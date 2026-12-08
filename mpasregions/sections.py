@@ -54,7 +54,8 @@ def xr_inside_mask_info(ds,mask):
     """
     # STEP 1: Select all of the cells inside the mask
     # create mask of cells so that whole cells are included in the mask
-    cellmask = mask.regionCellMasks.isel(nRegions=0).astype(bool)
+    # cellmask = mask.regionCellMasks.isel(nRegions=0).astype(bool)
+    cellmask = mask.astype(bool)
     
     # --------- GET CELLS IN XR COORDINATES --------------
     # apply the mask to the ds 
