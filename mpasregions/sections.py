@@ -1,11 +1,17 @@
 import numpy as np
 import xarray as xr
 import os
-from mpas_tools.mesh.mask import compute_mpas_region_masks
-from geometric_features import read_feature_collection
-import geojson
-import json
+# from mpas_tools.mesh.mask import compute_mpas_region_masks
+# from geometric_features import read_feature_collection
+# import geojson
+# import json
 from xgcm import Grid
+import shapely
+from shapely.geometry import Polygon, Point, LineString
+from shapely.ops import split, unary_union
+
+print("Shapely imported successfully:", shapely.__version__)
+print("Shapely module location:", shapely.__file__)
 
 ## 12/3/26 Use shapely to find transects
 
@@ -149,117 +155,117 @@ def distance_on_unit_sphere(lon1, lat1, lon2, lat2, R=6.371e6, method="vincenty"
 
 ## LAZY ATTEMPTS TO OPEN MESHES (WILL GENERALIZE LATER)
 
-def open_transect_from_alg(ds, lats, lons, path, filename, geojson_file_name, tags, author):
-    """
-    A less lazy attempt to open transect from alg files.
+# def open_transect_from_alg(ds, lats, lons, path, filename, geojson_file_name, tags, author):
+#     """
+#     A less lazy attempt to open transect from alg files.
 
-    Parameters:
-    ----------
+#     Parameters:
+#     ----------
 
-    Returns:
-    -------
-    alg_edges : 
-        Sorted edges that border the cells inside a mask created from a transect algorithm
-    """
-    # get edge and vertex indices   
-    region_lats = lats # np.append(lats, lats[0])
-    region_lons = lons # np.append(lons, lons[0])
+#     Returns:
+#     -------
+#     alg_edges : 
+#         Sorted edges that border the cells inside a mask created from a transect algorithm
+#     """
+#     # get edge and vertex indices   
+#     region_lats = lats # np.append(lats, lats[0])
+#     region_lons = lons # np.append(lons, lons[0])
     
-    # # calculate transects from algorithm, sort vertices & edges to be in consecutive order
-    test_edges, test_verts = calculate_transects_multiple_pts(region_lons, region_lats, ds)
+#     # # calculate transects from algorithm, sort vertices & edges to be in consecutive order
+#     test_edges, test_verts = calculate_transects_multiple_pts(region_lons, region_lats, ds)
     
-    # from the transect, create a mask to capture the entire region specified by the transects
-    # this will also output lats and lons corresponding to test_verts
+#     # from the transect, create a mask to capture the entire region specified by the transects
+#     # this will also output lats and lons corresponding to test_verts
     
         
-    test_verts_lats, test_verts_lons, dsMasks = transect_from_alg_create_nc(test_verts, 
-                                                                                ds, 
-                                                                                path,
-                                                                                filename, 
-                                                                                geojson_file_name,
-                                                                                tags, 
-                                                                                author)
+#     test_verts_lats, test_verts_lons, dsMasks = transect_from_alg_create_nc(test_verts, 
+#                                                                                 ds, 
+#                                                                                 path,
+#                                                                                 filename, 
+#                                                                                 geojson_file_name,
+#                                                                                 tags, 
+#                                                                                 author)
 
-    alg_edges, alg_vertices = find_and_sort_transect_edges_and_vertices(ds,dsMasks)
+#     alg_edges, alg_vertices = find_and_sort_transect_edges_and_vertices(ds,dsMasks)
     
-    return alg_edges, alg_vertices, dsMasks
+#     return alg_edges, alg_vertices, dsMasks
 
-def open_from_mask(ds,path,filename,geojson_file_name, tags, author):
-    """
-    A less lazy attempt to open transect from mask files
+# def open_from_mask(ds,path,filename,geojson_file_name, tags, author):
+#     """
+#     A less lazy attempt to open transect from mask files
 
-    Parameters:
-    ----------
+#     Parameters:
+#     ----------
 
-    Returns:
-    -------
-    """
-    # open mask of desired region (this is to find transects from a pre-existing mask)
+#     Returns:
+#     -------
+#     """
+#     # open mask of desired region (this is to find transects from a pre-existing mask)
     
-    check_nc_existence = os.path.isfile(path + filename + '.nc')
+#     check_nc_existence = os.path.isfile(path + filename + '.nc')
     
-    # check if .nc mask file exists
-    if check_nc_existence == True:
-        print(f'Opening {filename}.nc file as mask')
-        mask = xr.open_dataset(path + filename + '.nc')
-    else: 
-        print('Creating .nc file')
-        check_geojson_existence = os.path.isfile(path + filename + '.geojson')
+#     # check if .nc mask file exists
+#     if check_nc_existence == True:
+#         print(f'Opening {filename}.nc file as mask')
+#         mask = xr.open_dataset(path + filename + '.nc')
+#     else: 
+#         print('Creating .nc file')
+#         check_geojson_existence = os.path.isfile(path + filename + '.geojson')
     
-        # convert LS_test.geojson to LS_test.nc mask file
-        if check_geojson_existence == True:
-            print(f'Modifying {filename}.geojson properties')
-            modify_geojson(path, filename, geojson_file_name, tags, author)
-            print(f'Using {filename}.geojson to create .nc file')
-            fcMask = read_feature_collection(path + filename + '.geojson')
-            # pool = create_pool(process_count=8)
-            pool=None
-            dsMasks = compute_mpas_region_masks(ds, fcMask, maskTypes =('cell',), pool=pool)
-            dsMasks.to_netcdf(path + filename + '.nc', format='NETCDF4', mode='w')
-            mask = xr.open_dataset(path + filename + '.nc')
-            print(f'{filename}.nc created and opened as masks')
-        else:
-            print(f'{filename}.geojson does NOT exist!')
+#         # convert LS_test.geojson to LS_test.nc mask file
+#         if check_geojson_existence == True:
+#             print(f'Modifying {filename}.geojson properties')
+#             modify_geojson(path, filename, geojson_file_name, tags, author)
+#             print(f'Using {filename}.geojson to create .nc file')
+#             fcMask = read_feature_collection(path + filename + '.geojson')
+#             # pool = create_pool(process_count=8)
+#             pool=None
+#             dsMasks = compute_mpas_region_masks(ds, fcMask, maskTypes =('cell',), pool=pool)
+#             dsMasks.to_netcdf(path + filename + '.nc', format='NETCDF4', mode='w')
+#             mask = xr.open_dataset(path + filename + '.nc')
+#             print(f'{filename}.nc created and opened as masks')
+#         else:
+#             print(f'{filename}.geojson does NOT exist!')
     
-    mask_edges, mask_vertices = find_and_sort_transect_edges_and_vertices(ds,mask)
+#     mask_edges, mask_vertices = find_and_sort_transect_edges_and_vertices(ds,mask)
 
-    return mask_edges, mask_vertices, mask
+#     return mask_edges, mask_vertices, mask
 
-def vertices_and_edges_on_start_vertex(ds, xr_start_vertex):
-    """
-    get the vertices attached to the start index AND the index of the start vertex
-    """
-    # get the edges attached to the start vertex
+# def vertices_and_edges_on_start_vertex(ds, xr_start_vertex):
+#     """
+#     get the vertices attached to the start index AND the index of the start vertex
+#     """
+#     # get the edges attached to the start vertex
 
-    n_edgesOnStartVertex_raw = ds.edgesOnVertex.isel(nVertices = xr_start_vertex) # a zero in this array (in n IDs) means there is a nan in this location
-    n_edgesOnStartVertex = n_edgesOnStartVertex_raw[n_edgesOnStartVertex_raw >0]
-    xr_edgesOnStartVertex = n_to_xr_idx(n_edgesOnStartVertex)
+#     n_edgesOnStartVertex_raw = ds.edgesOnVertex.isel(nVertices = xr_start_vertex) # a zero in this array (in n IDs) means there is a nan in this location
+#     n_edgesOnStartVertex = n_edgesOnStartVertex_raw[n_edgesOnStartVertex_raw >0]
+#     xr_edgesOnStartVertex = n_to_xr_idx(n_edgesOnStartVertex)
 
-    # identify the vertices on all the edges attached to the start_vertex
-    n_vertices_nextToStartVertex = np.unique(ds.verticesOnEdge.isel(nEdges = np.int32(xr_edgesOnStartVertex)))
-    xr_vertices_nextToStartVertex = n_to_xr_idx(n_vertices_nextToStartVertex)
+#     # identify the vertices on all the edges attached to the start_vertex
+#     n_vertices_nextToStartVertex = np.unique(ds.verticesOnEdge.isel(nEdges = np.int32(xr_edgesOnStartVertex)))
+#     xr_vertices_nextToStartVertex = n_to_xr_idx(n_vertices_nextToStartVertex)
 
-    return xr_vertices_nextToStartVertex
+#     return xr_vertices_nextToStartVertex
 
-def append_used_vertices(start_vertices, xr_start_vertex):
-    """
-    append an array of used vertices.
-    """
-    used_vertices = np.append(start_vertices, xr_start_vertex)
+# def append_used_vertices(start_vertices, xr_start_vertex):
+#     """
+#     append an array of used vertices.
+#     """
+#     used_vertices = np.append(start_vertices, xr_start_vertex)
 
-    return used_vertices
+#     return used_vertices
 
-def find_xr_vertices_nextToStartVertex_Use(xr_vertices_nextToStartVertex, used_vertices):
-    """
-    identify xr_vertices_nextToStartVertex that we can actually travel to:
-    1. not the start vertex (eliminated b/c start vertex is in used_vertices), and we say to choose xr_vertices_nextToStartVertex not in used_vertices)
-    2. if distance_len_is_0 == True, then we allow for backtracking. used_vertices input should actually be twice_used_vertices. 
-       This prevents traveling back to a vertex we've already looped around. 
-    """
+# def find_xr_vertices_nextToStartVertex_Use(xr_vertices_nextToStartVertex, used_vertices):
+#     """
+#     identify xr_vertices_nextToStartVertex that we can actually travel to:
+#     1. not the start vertex (eliminated b/c start vertex is in used_vertices), and we say to choose xr_vertices_nextToStartVertex not in used_vertices)
+#     2. if distance_len_is_0 == True, then we allow for backtracking. used_vertices input should actually be twice_used_vertices. 
+#        This prevents traveling back to a vertex we've already looped around. 
+#     """
     
-    xr_vertices_nextToStartVertex_Use = np.delete(xr_vertices_nextToStartVertex, np.where(np.isin(xr_vertices_nextToStartVertex, used_vertices)))
+#     xr_vertices_nextToStartVertex_Use = np.delete(xr_vertices_nextToStartVertex, np.where(np.isin(xr_vertices_nextToStartVertex, used_vertices)))
 
-    return xr_vertices_nextToStartVertex_Use
+#     return xr_vertices_nextToStartVertex_Use
 # ***************************************************************************************
 
 # --------- FUNCTIONS TO GET TRANSECT EDGES AND VERTICES FROM A MASK --------------
@@ -469,40 +475,40 @@ def find_and_sort_transect_edges_and_vertices(ds,mask):
 
     return next_edges, next_vertices
 
-def modify_geojson(path, filename, geojson_file_name, tags, author):
-    """
-    Add properties to geojson file to allow for conversion to .nc mask in transect_from_mask_create_nc function
+# def modify_geojson(path, filename, geojson_file_name, tags, author):
+#     """
+#     Add properties to geojson file to allow for conversion to .nc mask in transect_from_mask_create_nc function
 
-    Parameters
-    ----------
+#     Parameters
+#     ----------
 
-    Returns
-    -------
+#     Returns
+#     -------
     
-    """
-    with open(path + filename + '.geojson') as f:
-        geojson_file = geojson.load(f)
+#     """
+#     with open(path + filename + '.geojson') as f:
+#         geojson_file = geojson.load(f)
 
-    # define new properties
-    properties_dict_modified = {
-                                "name": geojson_file_name,
-                                "component": "ocean",
-                                "object": "region",
-                                "author": author,
-                               }
+#     # define new properties
+#     properties_dict_modified = {
+#                                 "name": geojson_file_name,
+#                                 "component": "ocean",
+#                                 "object": "region",
+#                                 "author": author,
+#                                }
 
-    # update properties for each feature
-    for feature in geojson_file['features']:
-        feature['properties'] = properties_dict_modified
+#     # update properties for each feature
+#     for feature in geojson_file['features']:
+#         feature['properties'] = properties_dict_modified
 
-    # save new geojson file
-    with open(path + filename + '_modified' + '.geojson', 'w') as f:
-        json.dump(geojson_file, f, indent=2)
+#     # save new geojson file
+#     with open(path + filename + '_modified' + '.geojson', 'w') as f:
+#         json.dump(geojson_file, f, indent=2)
 
-    # rename modified filename to just filename
-    os.remove(path + filename + '.geojson')
-    os.rename(path + filename + '_modified.geojson', path + filename + '.geojson')
-    print(filename + '.geojson modified with new properties')
+#     # rename modified filename to just filename
+#     os.remove(path + filename + '.geojson')
+#     os.rename(path + filename + '_modified.geojson', path + filename + '.geojson')
+#     print(filename + '.geojson modified with new properties')
 
 
 # ***************************************************************************************
@@ -510,311 +516,419 @@ def modify_geojson(path, filename, geojson_file_name, tags, author):
 # --------- FUNCTIONS TO GET TRANSECT EDGES AND VERTICES FROM AN ALGORITHM --------------
 
 # function to calculate transect given a target start point, target end point, and ds
-def calculate_transects(target_start_lat, target_start_lon, target_end_lat, target_end_lon, ds):
-    # ---------- INITIATE START VERTEX ----------------
-    # of these transect cells, select the one that is closest to the desired starting point.
-    # desired values in deg
-    # distance_on_unit_sphere(lon1, lat1, lon2, lat 2)
-    # find the shortest path between the two points
-    # of all of the points, find the vertex that is closest to the desired start point
-    all_openOceanVertices = np.int32(ds.nVertices.where((ds.cellsOnVertex != 0).all(dim = 'vertexDegree')).dropna(dim='nVertices').values)
+# def calculate_transects(target_start_lat, target_start_lon, target_end_lat, target_end_lon, ds):
+#     # ---------- INITIATE START VERTEX ----------------
+#     # of these transect cells, select the one that is closest to the desired starting point.
+#     # desired values in deg
+#     # distance_on_unit_sphere(lon1, lat1, lon2, lat 2)
+#     # find the shortest path between the two points
+#     # of all of the points, find the vertex that is closest to the desired start point
+#     all_openOceanVertices = np.int32(ds.nVertices.where((ds.cellsOnVertex != 0).all(dim = 'vertexDegree')).dropna(dim='nVertices').values)
     
-    dist_to_start = distance_on_unit_sphere(ds.lonVertex * 180/np.pi, ds.latVertex * 180/np.pi, target_start_lon, target_start_lat)
-    xr_start_vertex = np.int32(dist_to_start.argmin())
-    ### print('very first start vertex is ', np.int32(xr_start_vertex))
-    n_start_vertex = xr_to_n_idx(xr_start_vertex)
+#     dist_to_start = distance_on_unit_sphere(ds.lonVertex * 180/np.pi, ds.latVertex * 180/np.pi, target_start_lon, target_start_lat)
+#     xr_start_vertex = np.int32(dist_to_start.argmin())
+#     ### print('very first start vertex is ', np.int32(xr_start_vertex))
+#     n_start_vertex = xr_to_n_idx(xr_start_vertex)
     
-    start_lon = ds.isel(nVertices = xr_start_vertex).lonVertex * 180/np.pi
-    start_lat = ds.isel(nVertices = xr_start_vertex).latVertex * 180/np.pi
+#     start_lon = ds.isel(nVertices = xr_start_vertex).lonVertex * 180/np.pi
+#     start_lat = ds.isel(nVertices = xr_start_vertex).latVertex * 180/np.pi
     
-    # repeat to find the vertex that is closest to the desired end point
-    dist_to_end = distance_on_unit_sphere(ds.lonVertex * 180/np.pi, ds.latVertex * 180/np.pi, target_end_lon, target_end_lat)
+#     # repeat to find the vertex that is closest to the desired end point
+#     dist_to_end = distance_on_unit_sphere(ds.lonVertex * 180/np.pi, ds.latVertex * 180/np.pi, target_end_lon, target_end_lat)
     
-    # get the vertex closest to the target end lat and lon
-    xr_end_vertex = dist_to_end.argmin()
-    ### print('xr_end_vertex is ', np.int32(xr_end_vertex))
-    end_lon = ds.isel(nVertices = xr_end_vertex).lonVertex * 180/np.pi
-    end_lat = ds.isel(nVertices = xr_end_vertex).latVertex * 180/np.pi
+#     # get the vertex closest to the target end lat and lon
+#     xr_end_vertex = dist_to_end.argmin()
+#     ### print('xr_end_vertex is ', np.int32(xr_end_vertex))
+#     end_lon = ds.isel(nVertices = xr_end_vertex).lonVertex * 180/np.pi
+#     end_lat = ds.isel(nVertices = xr_end_vertex).latVertex * 180/np.pi
     
-    # get an array of the start and end points (this is useful if transects are broken up by land)
-    xr_start_end_vertices = np.array([xr_start_vertex, xr_end_vertex])
+#     # get an array of the start and end points (this is useful if transects are broken up by land)
+#     xr_start_end_vertices = np.array([xr_start_vertex, xr_end_vertex])
     
-    # get distance between target start point and target end point
-    distance = distance_on_unit_sphere(start_lon, start_lat, target_end_lon, target_end_lat)
+#     # get distance between target start point and target end point
+#     distance = distance_on_unit_sphere(start_lon, start_lat, target_end_lon, target_end_lat)
 
-    start_vertices = np.array([])
-    next_vertices = np.array([])
-    twice_used_vertices = np.array([])
-    ordered_open_ocean_vertices = np.array([])
+#     start_vertices = np.array([])
+#     next_vertices = np.array([])
+#     twice_used_vertices = np.array([])
+#     ordered_open_ocean_vertices = np.array([])
     
-    count=0
+#     count=0
     
-    while count < 10**4:
-        count +=1
-        xr_vertices_nextToStartVertex = vertices_and_edges_on_start_vertex(ds, xr_start_vertex)
-        used_vertices = append_used_vertices(start_vertices, xr_start_vertex)
-        xr_vertices_nextToStartVertex_Use = find_xr_vertices_nextToStartVertex_Use(xr_vertices_nextToStartVertex, used_vertices)
+#     while count < 10**4:
+#         count +=1
+#         xr_vertices_nextToStartVertex = vertices_and_edges_on_start_vertex(ds, xr_start_vertex)
+#         used_vertices = append_used_vertices(start_vertices, xr_start_vertex)
+#         xr_vertices_nextToStartVertex_Use = find_xr_vertices_nextToStartVertex_Use(xr_vertices_nextToStartVertex, used_vertices)
     
-        # find the vertex closest to the target end vertex
-        ds_vertices_nextLatLon = ds[['lonVertex','latVertex']].isel(nVertices = xr_vertices_nextToStartVertex_Use)
-        ds_vertices_nextLatLon['lonVertex'] = ds_vertices_nextLatLon.lonVertex * 180/np.pi
-        ds_vertices_nextLatLon['latVertex'] = ds_vertices_nextLatLon.latVertex * 180/np.pi
+#         # find the vertex closest to the target end vertex
+#         ds_vertices_nextLatLon = ds[['lonVertex','latVertex']].isel(nVertices = xr_vertices_nextToStartVertex_Use)
+#         ds_vertices_nextLatLon['lonVertex'] = ds_vertices_nextLatLon.lonVertex * 180/np.pi
+#         ds_vertices_nextLatLon['latVertex'] = ds_vertices_nextLatLon.latVertex * 180/np.pi
         
-        # calculate the distance between the next vertices and the target end
-        distance = distance_on_unit_sphere(ds_vertices_nextLatLon.lonVertex, ds_vertices_nextLatLon.latVertex, target_end_lon, target_end_lat)
+#         # calculate the distance between the next vertices and the target end
+#         distance = distance_on_unit_sphere(ds_vertices_nextLatLon.lonVertex, ds_vertices_nextLatLon.latVertex, target_end_lon, target_end_lat)
     
-        # if the used_vertices is length of distance is 0 (i.e., we've traveled to all possible vertices and haven't closed the transect)
-        if len(distance)==0:
-            # travel back to the last open ocean vertex (not connected to any land)
-            print('stuck in loop. returning to open ocean cell.')
+#         # if the used_vertices is length of distance is 0 (i.e., we've traveled to all possible vertices and haven't closed the transect)
+#         if len(distance)==0:
+#             # travel back to the last open ocean vertex (not connected to any land)
+#             print('stuck in loop. returning to open ocean cell.')
             
-            # of these open ocean vertices, which has the largest index in the used_vertices array?
-            # this is the most recently visited vertex on an open ocean cell
-            xr_last_openOceanVertex = ordered_open_ocean_vertices[-1]
-            ordered_open_ocean_vertices = ordered_open_ocean_vertices[:-1] # remove the last_openOceanVertex we just found from the list of potential vertices to travel to
+#             # of these open ocean vertices, which has the largest index in the used_vertices array?
+#             # this is the most recently visited vertex on an open ocean cell
+#             xr_last_openOceanVertex = ordered_open_ocean_vertices[-1]
+#             ordered_open_ocean_vertices = ordered_open_ocean_vertices[:-1] # remove the last_openOceanVertex we just found from the list of potential vertices to travel to
     
-            # the last OpenOceanVertex becomes the start vertex
-            xr_start_vertex = np.int32(xr_last_openOceanVertex)
+#             # the last OpenOceanVertex becomes the start vertex
+#             xr_start_vertex = np.int32(xr_last_openOceanVertex)
     
-            # we will travel to any vertex, even if it has already been traveled to ONCE
-            # we will NOT travel to any vertex that has been used TWICE or is the starting vertex
+#             # we will travel to any vertex, even if it has already been traveled to ONCE
+#             # we will NOT travel to any vertex that has been used TWICE or is the starting vertex
             
-            xr_vertices_nextToStartVertex = vertices_and_edges_on_start_vertex(ds, xr_start_vertex)
+#             xr_vertices_nextToStartVertex = vertices_and_edges_on_start_vertex(ds, xr_start_vertex)
     
-            # find vertices we can actually travel to (vertices not used twice already that are not the lastOpenOceanVertex)
-            xr_vertices_nextToStartVertex_Use = find_xr_vertices_nextToStartVertex_Use(xr_vertices_nextToStartVertex, np.append(twice_used_vertices, xr_start_vertex))
+#             # find vertices we can actually travel to (vertices not used twice already that are not the lastOpenOceanVertex)
+#             xr_vertices_nextToStartVertex_Use = find_xr_vertices_nextToStartVertex_Use(xr_vertices_nextToStartVertex, np.append(twice_used_vertices, xr_start_vertex))
     
-            # find the vertex closest to the target end vertex
-            ds_vertices_nextLatLon = ds[['lonVertex','latVertex']].isel(nVertices = xr_vertices_nextToStartVertex_Use)
-            ds_vertices_nextLatLon['lonVertex'] = ds_vertices_nextLatLon.lonVertex * 180/np.pi
-            ds_vertices_nextLatLon['latVertex'] = ds_vertices_nextLatLon.latVertex * 180/np.pi
+#             # find the vertex closest to the target end vertex
+#             ds_vertices_nextLatLon = ds[['lonVertex','latVertex']].isel(nVertices = xr_vertices_nextToStartVertex_Use)
+#             ds_vertices_nextLatLon['lonVertex'] = ds_vertices_nextLatLon.lonVertex * 180/np.pi
+#             ds_vertices_nextLatLon['latVertex'] = ds_vertices_nextLatLon.latVertex * 180/np.pi
         
-            # calculate the distance between the next vertices and the target end
-            distance = distance_on_unit_sphere(ds_vertices_nextLatLon.lonVertex, ds_vertices_nextLatLon.latVertex, target_end_lon, target_end_lat)
+#             # calculate the distance between the next vertices and the target end
+#             distance = distance_on_unit_sphere(ds_vertices_nextLatLon.lonVertex, ds_vertices_nextLatLon.latVertex, target_end_lon, target_end_lat)
     
-            # update the twice_used_vertices array
-            twice_used_vertices = append_used_vertices(twice_used_vertices, xr_start_vertex)
+#             # update the twice_used_vertices array
+#             twice_used_vertices = append_used_vertices(twice_used_vertices, xr_start_vertex)
     
-        # now take the minimum argument of the distance function
-        chosen_nextVertex_arg = np.int32(distance.argmin())
-        n_chosen_nextVertex = distance.VertexID[chosen_nextVertex_arg]
-        xr_chosen_nextVertex = n_to_xr_idx(n_chosen_nextVertex)
+#         # now take the minimum argument of the distance function
+#         chosen_nextVertex_arg = np.int32(distance.argmin())
+#         n_chosen_nextVertex = distance.VertexID[chosen_nextVertex_arg]
+#         xr_chosen_nextVertex = n_to_xr_idx(n_chosen_nextVertex)
     
-        # store vertices
-        start_vertices = np.append(start_vertices, xr_start_vertex)
-        next_vertices = np.append(next_vertices, xr_chosen_nextVertex)
+#         # store vertices
+#         start_vertices = np.append(start_vertices, xr_start_vertex)
+#         next_vertices = np.append(next_vertices, xr_chosen_nextVertex)
     
-        if xr_chosen_nextVertex.values in all_openOceanVertices:
-            ordered_open_ocean_vertices = np.append(ordered_open_ocean_vertices, np.int32(xr_chosen_nextVertex))
+#         if xr_chosen_nextVertex.values in all_openOceanVertices:
+#             ordered_open_ocean_vertices = np.append(ordered_open_ocean_vertices, np.int32(xr_chosen_nextVertex))
     
-        xr_start_vertex = np.int32(xr_chosen_nextVertex)
+#         xr_start_vertex = np.int32(xr_chosen_nextVertex)
     
     
-        # break code if the next vertex is the vertex closest to the target end lat and lon
-        if xr_chosen_nextVertex == xr_end_vertex:
-            print('broken because reached end vertex')
-            break
+#         # break code if the next vertex is the vertex closest to the target end lat and lon
+#         if xr_chosen_nextVertex == xr_end_vertex:
+#             print('broken because reached end vertex')
+#             break
     
-    # modify next_vertices to also include the start vertex
-    next_vertices = np.insert(next_vertices, 0, n_to_xr_idx(n_start_vertex))
+#     # modify next_vertices to also include the start vertex
+#     next_vertices = np.insert(next_vertices, 0, n_to_xr_idx(n_start_vertex))
 
-    # ---------- FIND EDGES OF TRANSECT ---------------- 
-    # We want to identify the edges that connect the vertices. The vertices are already ordered consecutively (because the transects are built from an algorithm)
-    # We will take advantage of this fact using a for loop to extract the edges that are shared between vertices next to each other
+#     # ---------- FIND EDGES OF TRANSECT ---------------- 
+#     # We want to identify the edges that connect the vertices. The vertices are already ordered consecutively (because the transects are built from an algorithm)
+#     # We will take advantage of this fact using a for loop to extract the edges that are shared between vertices next to each other
     
-    # next vertices are in xr indices
-    int_next_vertices = np.int32(next_vertices)
-    n_transect_edges = np.array([])
+#     # next vertices are in xr indices
+#     int_next_vertices = np.int32(next_vertices)
+#     n_transect_edges = np.array([])
     
-    for i in range(0,len(int_next_vertices)-1):
-        edgesOnVertex0 = ds.edgesOnVertex.isel(nVertices = int_next_vertices[i]).values
-        edgesOnVertex1 = ds.edgesOnVertex.isel(nVertices = int_next_vertices[i+1]).values
-        shared_edge = np.intersect1d(edgesOnVertex0, edgesOnVertex1)
-        n_transect_edges = np.append(n_transect_edges, shared_edge)
+#     for i in range(0,len(int_next_vertices)-1):
+#         edgesOnVertex0 = ds.edgesOnVertex.isel(nVertices = int_next_vertices[i]).values
+#         edgesOnVertex1 = ds.edgesOnVertex.isel(nVertices = int_next_vertices[i+1]).values
+#         shared_edge = np.intersect1d(edgesOnVertex0, edgesOnVertex1)
+#         n_transect_edges = np.append(n_transect_edges, shared_edge)
     
-    xr_transect_edges = n_to_xr_idx(n_transect_edges)
+#     xr_transect_edges = n_to_xr_idx(n_transect_edges)
     
-    return xr_transect_edges, next_vertices
+#     return xr_transect_edges, next_vertices
 
 
         
-# calculate transects using multiple points
+# # calculate transects using multiple points
 
-def calculate_transects_multiple_pts(segment_lons,segment_lats,ds):
-    """
-    Calculate transects given the longitude and latitude vertices in a polygon.
-    Calls calculate_transects
+# def calculate_transects_multiple_pts(segment_lons,segment_lats,ds):
+#     """
+#     Calculate transects given the longitude and latitude vertices in a polygon.
+#     Calls calculate_transects
 
-    Parameters
-    ----------
-    segment_lons: numpy.ndarray
-        Longitude, in degrees, of consecutive vertices making up a polygon
+#     Parameters
+#     ----------
+#     segment_lons: numpy.ndarray
+#         Longitude, in degrees, of consecutive vertices making up a polygon
 
-    segment_lats: numpy.ndarray
-        Latitude, in degrees, of consecutive vertices making up a polygon
+#     segment_lats: numpy.ndarray
+#         Latitude, in degrees, of consecutive vertices making up a polygon
 
-    ds: xarray.core.dataset.Dataset
-        Contains information about ocean model grid coordinates.
+#     ds: xarray.core.dataset.Dataset
+#         Contains information about ocean model grid coordinates.
 
-    Returns
-    -------
-    all_xr_transect_vertices: numpy.ndarray
-        xr indices of vertices in transect, sorted in consecutive order
+#     Returns
+#     -------
+#     all_xr_transect_vertices: numpy.ndarray
+#         xr indices of vertices in transect, sorted in consecutive order
 
-    all_xr_transect_edges: numpy.ndarray
-        xr indices of edges in transect, sorted in consecutive order
-    """
-    segment_lons = np.append(segment_lons, segment_lons[0])
-    segment_lats = np.append(segment_lats, segment_lats[0])
+#     all_xr_transect_edges: numpy.ndarray
+#         xr indices of edges in transect, sorted in consecutive order
+#     """
+#     segment_lons = np.append(segment_lons, segment_lons[0])
+#     segment_lats = np.append(segment_lats, segment_lats[0])
     
-    all_xr_transect_vertices = np.array([])
-    all_xr_transect_edges = np.array([])
+#     all_xr_transect_vertices = np.array([])
+#     all_xr_transect_edges = np.array([])
 
-    for i in range(0,len(segment_lons)-1):
+#     for i in range(0,len(segment_lons)-1):
         
-        # set start and end target points based on segment lons and lats
-        target_start_lat = segment_lats[i]
-        target_start_lon = segment_lons[i]
+#         # set start and end target points based on segment lons and lats
+#         target_start_lat = segment_lats[i]
+#         target_start_lon = segment_lons[i]
 
-        target_end_lat = segment_lats[i+1]
-        target_end_lon = segment_lons[i+1]
+#         target_end_lat = segment_lats[i+1]
+#         target_end_lon = segment_lons[i+1]
 
-        xr_transect_edges_segment, xr_next_vertices = calculate_transects(target_start_lat, target_start_lon, target_end_lat, target_end_lon, ds)
+#         xr_transect_edges_segment, xr_next_vertices = calculate_transects(target_start_lat, target_start_lon, target_end_lat, target_end_lon, ds)
 
-        # update all_xr_transect_ arrays and remove the last point (can't have the same first and last points in a geojson geometry)
-        # the last element of this array is the target end point. And the first element of the next array is the target end point that is now the start point
-        # Remove the last point of the array to prevent duplicates
+#         # update all_xr_transect_ arrays and remove the last point (can't have the same first and last points in a geojson geometry)
+#         # the last element of this array is the target end point. And the first element of the next array is the target end point that is now the start point
+#         # Remove the last point of the array to prevent duplicates
 
-        all_xr_transect_vertices = np.concatenate((all_xr_transect_vertices, xr_next_vertices[:-1]))
-        all_xr_transect_edges = np.concatenate((all_xr_transect_edges, xr_transect_edges_segment))
+#         all_xr_transect_vertices = np.concatenate((all_xr_transect_vertices, xr_next_vertices[:-1]))
+#         all_xr_transect_edges = np.concatenate((all_xr_transect_edges, xr_transect_edges_segment))
 
-    # you don't need to add back the last point (which is now the first point; closed loop) because geojson file does not allow for duplicate points
+#     # you don't need to add back the last point (which is now the first point; closed loop) because geojson file does not allow for duplicate points
 
-    return np.int32(all_xr_transect_edges), np.int32(all_xr_transect_vertices)
+#     return np.int32(all_xr_transect_edges), np.int32(all_xr_transect_vertices)
         
 
-# get a .nc and .geojson mask from the region bordered by the transects created by the algorithm
-def transect_from_alg_create_nc(test_verts,ds,path,filename,geojson_file_name,tags,author):
-    """
-    Get a .nc and .geojson mask from the region bordered by the transects created by the nearest-neighbors algorithm. 
-    ** NOTE ** 
-    The returned .nc file may contain extra vertices and edges that do not cells in the mask (i.e., borders land)
-    The post-processing step of calling the find_and_sort_transect_edges_and_vertices function must be used because it explicitly defines the mask boundaries based on cellsOnEdge (see "condition =" in find_and_sort_transect_edges_and_vertices function)
+# # get a .nc and .geojson mask from the region bordered by the transects created by the algorithm
+# def transect_from_alg_create_nc(test_verts,ds,path,filename,geojson_file_name,tags,author):
+#     """
+#     Get a .nc and .geojson mask from the region bordered by the transects created by the nearest-neighbors algorithm. 
+#     ** NOTE ** 
+#     The returned .nc file may contain extra vertices and edges that do not cells in the mask (i.e., borders land)
+#     The post-processing step of calling the find_and_sort_transect_edges_and_vertices function must be used because it explicitly defines the mask boundaries based on cellsOnEdge (see "condition =" in find_and_sort_transect_edges_and_vertices function)
 
-    Parameters
-    ----------
-    test_verts: numpy.ndarray
-        Initial xr indices of vertices in transect (may contain duplicate vertex indices)
+#     Parameters
+#     ----------
+#     test_verts: numpy.ndarray
+#         Initial xr indices of vertices in transect (may contain duplicate vertex indices)
 
-    ds: xarray.core.dataset.Dataset
-        Contains information about ocean model grid coordinates.
+#     ds: xarray.core.dataset.Dataset
+#         Contains information about ocean model grid coordinates.
 
-    path: str
-        Path to desired file location
+#     path: str
+#         Path to desired file location
 
-    filename: str
-        Prefix that filenames will begin with. Convention is location_transect_from_{mask or alg}
+#     filename: str
+#         Prefix that filenames will begin with. Convention is location_transect_from_{mask or alg}
 
-    geojson_file_name: str
-        Longer name/description of mask. Convention is "{Location} from transect {mask or alg}"
+#     geojson_file_name: str
+#         Longer name/description of mask. Convention is "{Location} from transect {mask or alg}"
 
-    tags: str
-        geojson location tags
+#     tags: str
+#         geojson location tags
 
-    author: str
-        Author name
+#     author: str
+#         Author name
 
-    Returns
-    -------
-    test_verts_lats: xarray.core.dataarray.DataArray
-        Latitudes, in degrees, of vertices in the transect
+#     Returns
+#     -------
+#     test_verts_lats: xarray.core.dataarray.DataArray
+#         Latitudes, in degrees, of vertices in the transect
 
-    test_verts_lons: xarray.core.dataarray.DataArray
-        Longitudes, in degrees, of vertices in the transect
+#     test_verts_lons: xarray.core.dataarray.DataArray
+#         Longitudes, in degrees, of vertices in the transect
 
-    dsMasks: xarray.core.dataset.Dataset
-        Contains RegionCellMasks created from mpas_tools compute_mpas_region_masks
+#     dsMasks: xarray.core.dataset.Dataset
+#         Contains RegionCellMasks created from mpas_tools compute_mpas_region_masks
     
-    """
+#     """
     
-    # get the lats and lons of the test_verts to use for creation of a geojson file
-    test_verts_lats = ds.latVertex.isel(nVertices = np.int32(test_verts)) * 180/np.pi #+ 50
-    test_verts_lons = ds.lonVertex.isel(nVertices = np.int32(test_verts)) * 180/np.pi # -180 #+ 360
+#     # get the lats and lons of the test_verts to use for creation of a geojson file
+#     test_verts_lats = ds.latVertex.isel(nVertices = np.int32(test_verts)) * 180/np.pi #+ 50
+#     test_verts_lons = ds.lonVertex.isel(nVertices = np.int32(test_verts)) * 180/np.pi # -180 #+ 360
     
-    test_verts_lonslats = np.array([test_verts_lons,test_verts_lats]).T
-    list_test_verts_lonslats = test_verts_lonslats.tolist()
+#     test_verts_lonslats = np.array([test_verts_lons,test_verts_lats]).T
+#     list_test_verts_lonslats = test_verts_lonslats.tolist()
 
-    # ----------- CREATE GEOJSON FILE -----------
-    # check if the geojson mask file created from a transect algorithm exists
-    alg_filename = filename + '_transect_from_alg'
+#     # ----------- CREATE GEOJSON FILE -----------
+#     # check if the geojson mask file created from a transect algorithm exists
+#     alg_filename = filename + '_transect_from_alg'
     
-    check_alg_geojson_existence = os.path.isfile(path + alg_filename + '.geojson')
+#     check_alg_geojson_existence = os.path.isfile(path + alg_filename + '.geojson')
     
-    if check_alg_geojson_existence == True:
-        print(f'{alg_filename}.geojson exists!')
-    else:
-        print('Creating geojson file from vertices identified with transect algorithm')
+#     if check_alg_geojson_existence == True:
+#         print(f'{alg_filename}.geojson exists!')
+#     else:
+#         print('Creating geojson file from vertices identified with transect algorithm')
         
-        transect_from_alg = {
-            "type": "FeatureCollection",
-            "features": [{
-                "type": "Feature",
-                "properties":{
-                    "name":geojson_file_name,
-                    "tags":"Labrador_Sea;Davis_Strait",
-                    "object":"region",
-                    "component":"ocean",
-                    "author":"Kaila Uyeda"
-                },
-                "geometry": {
-                    "coordinates":[list_test_verts_lonslats],
-                    "type": "Polygon"
-                }
-            }]
-        }
+#         transect_from_alg = {
+#             "type": "FeatureCollection",
+#             "features": [{
+#                 "type": "Feature",
+#                 "properties":{
+#                     "name":geojson_file_name,
+#                     "tags":"Labrador_Sea;Davis_Strait",
+#                     "object":"region",
+#                     "component":"ocean",
+#                     "author":"Kaila Uyeda"
+#                 },
+#                 "geometry": {
+#                     "coordinates":[list_test_verts_lonslats],
+#                     "type": "Polygon"
+#                 }
+#             }]
+#         }
     
-        # save to a geojson file
-        # with = open and then close
-        # w = write mode
+#         # save to a geojson file
+#         # with = open and then close
+#         # w = write mode
         
-        with open(path + f'{alg_filename}.geojson','w') as f:
-            geojson.dump(transect_from_alg, f, indent=2)
-        print('geojson file created')
-    # ----------- CREATE NETCDF FILE -----------
-        with open(f'./{alg_filename}.geojson', 'r') as f:
-            geojson_360 = geojson.load(f)
+#         with open(path + f'{alg_filename}.geojson','w') as f:
+#             geojson.dump(transect_from_alg, f, indent=2)
+#         print('geojson file created')
+#     # ----------- CREATE NETCDF FILE -----------
+#         with open(f'./{alg_filename}.geojson', 'r') as f:
+#             geojson_360 = geojson.load(f)
     
-        geojson_180 = geojson_360
-        feature_geometry = geojson_180['features'][0]['geometry']
-        feature_geometry_coords = feature_geometry['coordinates'][0]
+#         geojson_180 = geojson_360
+#         feature_geometry = geojson_180['features'][0]['geometry']
+#         feature_geometry_coords = feature_geometry['coordinates'][0]
     
-        for lon in np.arange(0,len(feature_geometry_coords)):
-            feature_geometry_coords[lon][0] = np.mod(feature_geometry_coords[lon][0] + 180, 360) - 180
+#         for lon in np.arange(0,len(feature_geometry_coords)):
+#             feature_geometry_coords[lon][0] = np.mod(feature_geometry_coords[lon][0] + 180, 360) - 180
     
-        with open(path + f'./{alg_filename}_180.geojson','w') as f:
-                    geojson.dump(geojson_180, f, indent=2)
+#         with open(path + f'./{alg_filename}_180.geojson','w') as f:
+#                     geojson.dump(geojson_180, f, indent=2)
     
-    # check if the .nc mask file created from a transect algorithm exists
-    check_alg_nc_existence = os.path.isfile(path + alg_filename + '.nc')
-    check_alg_nc_existence == False
+#     # check if the .nc mask file created from a transect algorithm exists
+#     check_alg_nc_existence = os.path.isfile(path + alg_filename + '.nc')
+#     check_alg_nc_existence == False
     
-    if check_alg_nc_existence == True:
-        print(f'Opening {alg_filename}.nc as dsMasks')
-        dsMasks = xr.open_dataset(path + alg_filename + '.nc')
-    else:
-        print('Creating netcdf mask file from geojson file (vertices identified from transect algorithm)')
-        fcMask = read_feature_collection(path + alg_filename + '_180.geojson')
-        # pool = create_pool(process_count=8)
-        pool = None
-        dsMasks = compute_mpas_region_masks(ds, fcMask, maskTypes=('cell',), pool=pool)
-        dsMasks.to_netcdf(path + alg_filename + '.nc', format='NETCDF4', mode='w')
-        dsMasks = xr.open_dataset(path + alg_filename + '.nc')
-        print(f'{alg_filename}.nc created and opened as dsMasks')
+#     if check_alg_nc_existence == True:
+#         print(f'Opening {alg_filename}.nc as dsMasks')
+#         dsMasks = xr.open_dataset(path + alg_filename + '.nc')
+#     else:
+#         print('Creating netcdf mask file from geojson file (vertices identified from transect algorithm)')
+#         fcMask = read_feature_collection(path + alg_filename + '_180.geojson')
+#         # pool = create_pool(process_count=8)
+#         pool = None
+#         dsMasks = compute_mpas_region_masks(ds, fcMask, maskTypes=('cell',), pool=pool)
+#         dsMasks.to_netcdf(path + alg_filename + '.nc', format='NETCDF4', mode='w')
+#         dsMasks = xr.open_dataset(path + alg_filename + '.nc')
+#         print(f'{alg_filename}.nc created and opened as dsMasks')
 
-    return test_verts_lats, test_verts_lons, dsMasks
+#     return test_verts_lats, test_verts_lons, dsMasks
 
 # ***************************************************************************************
+# --------- FUNCTIONS TO CREATE A MASK FROM TARGET LATS/LONS WITH SHAPELY --------------
+def mask_from_points(lonInput,latInput,ds):
+    """
+    Given a set of target points for polygon vertices, create a dataarray mask of all cells within that polygon.
+    Deals with anti-meridian by splitting polygon at anti-meridian.
 
+    Parameters
+    ----------
+    lonInput: numpy.ndarray
+        Array of input longitude vertex values in the range [-180,180]
+        
+    latInput: numpy.ndarray
+        Array of input latitude vertex values in the range [-90,90]
+
+    ds: xarray.core.dataset.Dataset
+        Contains information about ocean model grid coordinates.
+        
+    Returns
+    ----------
+    mask: xarray.DataArray
+        Mask of nCells that are inside the polygon defined by given vertices (lonInput,latInput)
+    """
+
+    # convert lonInput from [-180,180] to [0,2pi] to match the ds.lonCell range
+    lonTarget = np.deg2rad(lonInput + 180)
+    latTarget = np.deg2rad(latInput)
+
+    # Convert polygon longitudes from [-180, 180] to [0, 360]
+    # everything (-180,0) becomes (180, 360); ie subzero --> over180
+    for i in range(0,len(lonInput)):
+        original = lonInput[i]
+        if original < 0:
+            lonInput[i] = original + 360
+    
+    # Create polygon in [0, 360]
+    polygon_first = shapely.Polygon(zip(lonInput, latInput))
+    
+    # Split polygon at 180
+    antimeridian = LineString([(180, -90), (180, 90)])
+    
+    split_polygons = split(polygon_first, antimeridian)
+    
+    # we now need to collect geometries of the polygon(s) on the eastern and western side of the anti-meridian
+    subzero_polygons = []
+    overzero_polygons = []
+    
+    # for each polygon created after splitting at the antimeridian, 
+    # if the x-coordinate of the vertex point is greater than 180 (meaning it is "subzero" to begin with),
+    # make the x-coordinate (-180, 0) again
+    
+    for polygon in split_polygons.geoms:
+    
+        # convert over180 back to subzero
+        # ie convert (180,360) back to (-180,0)
+        # to do so, use a translation matrix and subtract 360
+        if polygon.representative_point().x > 180:
+            subzero_polygons.append(
+                shapely.affinity.translate(polygon, xoff=-360)
+            )
+    
+        else:
+            # Already in 0-180
+            overzero_polygons.append(polygon)
+    
+    # Combine the pieces
+    # if, for example, there are two discrete squares that make up the subzero polygon, combine them.
+    
+    subzero_polygons = unary_union(subzero_polygons)
+    overzero_polygons = unary_union(overzero_polygons)
+    
+    # the polygons now have coords going from -180 to 180
+    # we want to take the ds cells that have lons within those polygons
+    # the ds cells are in lons in (0,2pi). We need them to be in (-180,180)
+    
+    # Convert grid coordinates from radians to degrees
+    # this goes from 0 to 360, so subtract 180 to get from -180 to 180 again
+    
+    lon = np.rad2deg(ds['lonCell'].values) - 180
+    lat = np.rad2deg(ds['latCell'].values)
+    
+    # Create masks using the (-180, 180) grid coordinates
+    mask_subzero_polygons = shapely.contains_xy(
+        subzero_polygons, lon, lat
+    )
+    
+    mask_overzero_polygons = shapely.contains_xy(
+        overzero_polygons, lon, lat
+    )
+    
+    # Convert to DataArrays
+    mask_subzero_da = xr.DataArray(
+        mask_subzero_polygons,
+        coords={'nCells': ds.nCells},
+        dims=['nCells']
+    ).astype(int)
+    
+    mask_overzero_da = xr.DataArray(
+        mask_overzero_polygons,
+        coords={'nCells': ds.nCells},
+        dims=['nCells']
+    ).astype(int)
+    
+    # combine the masks
+    mask = mask_subzero_da | mask_overzero_da
+
+    return mask
+
+# ***************************************************************************************
+    
 # --------- FUNCTIONS TO CALCULATE BUDGET TERMS --------------
 
 def format_transect_data(ds,edges):
