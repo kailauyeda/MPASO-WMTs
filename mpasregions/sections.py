@@ -819,9 +819,35 @@ def find_and_sort_transect_edges_and_vertices(ds,mask):
 
 #     return test_verts_lats, test_verts_lons, dsMasks
 
+
 # ***************************************************************************************
 # --------- FUNCTIONS TO CREATE A MASK FROM TARGET LATS/LONS WITH SHAPELY --------------
-def mask_from_points(lonInput,latInput,ds):
+def descriptor_180_to_lonInput(lonInput_180):
+    """
+    Convert longitudes from the descriptor_180 (plot is actually centered at AM of -180/180) 
+    But the tickmarks don't match that value. It will say 0 deg instead.
+    So if we want to create a mask, and we are visually choosing longitude points based on the descriptor_180 points,
+    then we need a function to convert into the coordinates recognized by shapely.
+
+    Parameters
+    ----------
+    lonInput_180: numpy.ndarray
+        Array of input longitude vertex values in the range [-180,180].
+        Assume a descriptor_180 projection (centered at AM, but AM is labeled as 0deg on figure).
+
+
+    Returns
+    ----------
+    lonInput_shapely: numpy.ndarray
+        Array of longitudes that will be recognized in the x_AM_mask function, which uses shapely to identify if the mask will cross the anti-meridian.
+        lonInput_180 (-180,0) becomes shapely(0,180)
+        lonInput_180 (0,180) becomes shapely (-180,0)
+    """
+    lonInput_shapely = np.where(lonInput_180 > 0, lonInput_180 - 180, lonInput_180 + 180)
+
+    return lonInput_shapely
+    
+def x_AM_mask(lonInput,latInput,ds):
     """
     Given a set of target points for polygon vertices, create a dataarray mask of all cells within that polygon.
     Deals with anti-meridian by splitting polygon at anti-meridian.
@@ -844,7 +870,8 @@ def mask_from_points(lonInput,latInput,ds):
     """
 
     # convert lonInput from [-180,180] to [0,2pi] to match the ds.lonCell range
-    lonTarget = np.deg2rad(lonInput + 180)
+    # lonTarget = np.deg2rad(lonInput + 180)
+    lonTarget = np.deg2rad(lonInput)
     latTarget = np.deg2rad(latInput)
 
     # Convert polygon longitudes from [-180, 180] to [0, 360]
@@ -897,7 +924,10 @@ def mask_from_points(lonInput,latInput,ds):
     # Convert grid coordinates from radians to degrees
     # this goes from 0 to 360, so subtract 180 to get from -180 to 180 again
     
-    lon = np.rad2deg(ds['lonCell'].values) - 180
+    # lon = np.rad2deg(ds['lonCell'].values) - 180
+    # lon = (np.rad2deg(ds['lonCell'].values) + 180) % 360 - 180
+    lon_deg = np.rad2deg(ds.lonCell)
+    lon = np.where(lon_deg >= 180, (lon_deg % 180) - 180, lon_deg)
     lat = np.rad2deg(ds['latCell'].values)
     
     # Create masks using the (-180, 180) grid coordinates
@@ -924,6 +954,52 @@ def mask_from_points(lonInput,latInput,ds):
     
     # combine the masks
     mask = mask_subzero_da | mask_overzero_da
+
+    return mask
+
+def mask_from_points(lonInput, latInput, ds):
+    """
+    Given a set of target points for polygon vertices, create a dataarray mask of all cells within that polygon.
+    Deals with anti-meridian by splitting polygon at anti-meridian.
+
+    Parameters
+    ----------
+    lonInput: numpy.ndarray
+        Array of input longitude vertex values in the range [-180,180]
+        
+    latInput: numpy.ndarray
+        Array of input latitude vertex values in the range [-90,90]
+
+    ds: xarray.core.dataset.Dataset
+        Contains information about ocean model grid coordinates.
+        
+    Returns
+    ----------
+    mask: xarray.DataArray
+        Mask of nCells that are inside the polygon defined by given vertices (lonInput,latInput)
+    """
+    # identify if the polygon crosses the antimeridian
+    lonInput_difference = lonInput[1:] - lonInput[:-1]
+    
+    # get the index where 180 < lonInput_difference < 360 or -360 < lonInput_differnce < -180
+    travel_west_x_am = (180 <= lonInput_difference) & (lonInput_difference < 360).astype(int)
+    travel_east_x_am = (-360 <= lonInput_difference) & (lonInput_difference < -180).astype(int)
+    
+    if np.sum(travel_east_x_am + travel_west_x_am) > 0:
+        print('Polygon crosses antimeridian')
+        mask = x_AM_mask(lonInput,latInput,ds)
+    else:
+        polygon = shapely.Polygon(zip(lonInput,latInput))
+        # lon = np.rad2deg(ds['lonCell'].values) - 180
+        # lon = (np.rad2deg(ds['lonCell'].values) + 180) % 360 - 180
+        lon_deg = np.rad2deg(ds.lonCell)
+        lon = np.where(lon_deg >= 180, (lon_deg % 180) - 180, lon_deg)
+        lat = np.rad2deg(ds['latCell'].values)
+        points = shapely.points(ds.lonCell.values, ds.latCell.values)
+        mask_polygon = shapely.contains_xy(polygon, lon, lat)
+        mask = xr.DataArray(mask_polygon,
+                            coords={'nCells' : ds.nCells},
+                            dims=['nCells']).astype(int)
 
     return mask
 
